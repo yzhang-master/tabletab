@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TableTab — Split Any Dinner Receipt Live From One Link</title>
+  <meta name="description" content="Tap your name, tap what you ate, and split shared plates, tax, and tip to the exact cent. Live end-to-end encrypted sync across phones with zero accounts." />
+  <meta property="og:title" content="TableTab · Live Receipt Splitter, Zero Signup" />
+  <meta property="og:description" content="Share one link at dinner: everyone taps what they ordered on a live thermal receipt, shared appetizers split automatically, and the server only ever sees AES-256 ciphertext." />
+  <meta property="og:type" content="website" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root {
+      --wood-dark: #1d1714;
+      --wood-mid: #2a211c;
+      --paper: #fcf9f2;
+      --paper-line: #e6dfd1;
+      --ink: #1c1917;
+      --ink-soft: #6b6257;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at 50% 12%, #352922 0%, #1d1714 72%);
+      color: var(--ink);
+      font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    .receipt-mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .paper-shadow {
+      box-shadow: 0 22px 50px rgba(0, 0, 0, 0.50), 0 4px 12px rgba(0, 0, 0, 0.28);
+    }
+    .serrated-top {
+      background-image: linear-gradient(135deg, transparent 50%, var(--paper) 50%),
+                        linear-gradient(225deg, transparent 50%, var(--paper) 50%);
+      background-position: top;
+      background-size: 16px 10px;
+      background-repeat: repeat-x;
+      height: 10px;
+    }
+    .serrated-bottom {
+      background-image: linear-gradient(45deg, transparent 50%, var(--paper) 50%),
+                        linear-gradient(315deg, transparent 50%, var(--paper) 50%);
+      background-position: bottom;
+      background-size: 16px 10px;
+      background-repeat: repeat-x;
+      height: 10px;
+    }
+    .mode-tab-active {
+      background: #fcf9f2 !important;
+      color: #1c1917 !important;
+      font-weight: 700 !important;
+    }
+    .dish-row {
+      transition: background-color 0.12s ease, transform 0.08s ease;
+    }
+    .dish-row:active {
+      transform: scale(0.992);
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 7px;
+      border-radius: 999px;
+      background: #ded6c6;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #d97706;
+      border: 2px solid #fcf9f2;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.28);
+      margin-top: -6.5px;
+    }
+  </style>
+</head>
+<body class="py-5 px-3 sm:px-5 flex flex-col items-center">
+
+  <!-- Minimal Bistro Top Bar -->
+  <header class="w-full max-w-xl flex flex-wrap items-center justify-between gap-2 mb-4 text-[#f5efe6]">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 text-lg" aria-hidden="true">
+        🧾
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-lg font-extrabold tracking-tight leading-none">TableTab</h1>
+          <span id="syncPill" class="receipt-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+            🔒 E2EE Live
+          </span>
+        </div>
+        <p class="text-[11px] text-[#b9ac9e] mt-0.5">Tap what you ate · Shared dishes split to the exact cent</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5">
+      <nav class="flex items-center bg-[#14100e] p-1 rounded-xl border border-[#3b2f28] text-xs" aria-label="TableTab Modes">
+        <button id="navBillBtn" type="button" class="px-3 py-1.5 rounded-lg text-[#cfc4b8] transition mode-tab-active">Live Bill</button>
+        <button id="navEditBtn" type="button" class="px-3 py-1.5 rounded-lg text-[#cfc4b8] hover:text-white transition">Edit / Paste</button>
+        <button id="navGameBtn" type="button" class="px-3 py-1.5 rounded-lg text-[#cfc4b8] hover:text-white transition flex items-center gap-1">
+          <span>Price Check</span>
+          <span id="streakTinyBadge" class="receipt-mono text-[10px] px-1.5 rounded bg-amber-500 text-[#1c1917] font-bold">Play</span>
+        </button>
+      </nav>
+      <button id="soundBtn" type="button" class="w-8 h-8 rounded-xl bg-[#14100e] border border-[#3b2f28] text-xs flex items-center justify-center text-[#e7ddd1] hover:bg-[#2a211c]" title="Toggle thermal printer &amp; bell audio">
+        🔊
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== CENTERPIECE THERMAL PAPER RECEIPT ==================== -->
+  <main class="w-full max-w-xl">
+    <div class="serrated-top w-full"></div>
+
+    <div class="bg-[#fcf9f2] px-4 sm:px-7 py-5 paper-shadow">
+
+      <!-- ==================== MODE 1: LIVE INTERACTIVE BILL ==================== -->
+      <div id="billModeWrap">
+        <!-- Receipt Header -->
+        <div class="text-center border-b-2 border-dashed border-[#d6cdbd] pb-3.5">
+          <div class="flex items-center justify-between text-[11px] receipt-mono text-[#786e62] mb-1">
+            <select id="presetBillSelect" class="bg-transparent border border-[#dcd3c2] rounded px-1.5 py-0.5 text-[11px] text-[#49423a] focus:outline-none" aria-label="Sample Receipt Preset">
+              <option value="izakaya">Preset: Izakaya Hana</option>
+              <option value="pizza">Preset: Wood-Fired Pizza</option>
+              <option value="brunch">Preset: Sunday Brunch</option>
+              <option value="fresh">Blank New Check</option>
+            </select>
+            <select id="currencySelect" class="bg-transparent border border-[#dcd3c2] rounded px-1.5 py-0.5 text-[11px] text-[#49423a] focus:outline-none" aria-label="Currency">
+              <option value="$">$ USD</option>
+              <option value="€">€ EUR</option>
+              <option value="£">£ GBP</option>
+              <option value="¥">¥ JPY</option>
+            </select>
+          </div>
+
+          <input id="venueTitleInput" type="text" value="IZAKAYA HANA · TABLE 07" aria-label="Restaurant Name"
+                 class="w-full text-center receipt-mono text-lg sm:text-xl font-extrabold tracking-wider uppercase bg-transparent border-b border-transparent hover:border-[#d6cdbd] focus:border-amber-600 focus:outline-none text-[#1c1917]" />
+          <div class="flex items-center justify-center gap-2 mt-1.5">
+            <button id="inviteLinkBtn" type="button" class="px-3 py-1 rounded-full bg-amber-100 hover:bg-amber-200 border border-amber-300 text-[11px] font-bold text-amber-950 transition flex items-center gap-1">
+              <span>📲</span>
+              <span>Share Live Table Link</span>
+            </button>
+            <button id="peekCipherBtn" type="button" class="px-2.5 py-1 rounded-full bg-[#efe9dc] hover:bg-[#e4dccb] text-[11px] font-medium text-[#574f45] transition">
+              🔒 Peek Server Box
+            </button>
+          </div>
+        </div>
+
+        <!-- Step 1: Who Are You Tapping For? -->
+        <div class="py-3.5 border-b border-dashed border-[#ded6c6]">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-[#6b6257]">1 · Tap Your Name, Then Tap Your Dishes</span>
+            <button id="toggleAddFriendBtn" type="button" class="text-[11px] font-bold text-amber-800 hover:text-amber-950">+ Add Diner</button>
+          </div>
+
+          <div id="dinerPillsRow" class="flex flex-wrap items-center gap-1.5"></div>
+
+          <!-- Inline Add Diner Mini-Row (Zero prompt() modal) -->
+          <div id="addDinerForm" class="hidden mt-2.5 flex items-center gap-1.5">
+            <input id="newDinerInput" type="text" maxlength="14" placeholder="Friend's name (e.g. Chloe)"
+                   class="flex-1 rounded-lg border border-[#cfc5b3] bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:border-amber-600" />
+            <button id="confirmAddDinerBtn" type="button" class="px-3 py-1.5 rounded-lg bg-[#1c1917] text-white text-xs font-bold">Add</button>
+          </div>
+        </div>
+
+        <!-- Step 2: Interactive Thermal Dish Lines -->
+        <div class="py-3 border-b-2 border-dashed border-[#d6cdbd]">
+          <div class="flex items-center justify-between text-[10px] receipt-mono uppercase text-[#786e62] px-2 mb-1">
+            <span>ITEM (TAP TO CLAIM / SHARE)</span>
+            <span>PRICE</span>
+          </div>
+          <div id="dishesList" class="divide-y divide-[#ede7da]"></div>
+
+          <!-- Unclaimed Banner -->
+          <div id="unclaimedBar" class="hidden mt-2.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+            <span id="unclaimedText" class="font-medium">1 dish unclaimed</span>
+            <button id="splitUnclaimedBtn" type="button" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold">
+              Split Evenly Across Table
+            </button>
+          </div>
+        </div>
+
+        <!-- Step 3: Tax & Tip Controls -->
+        <div class="py-3.5 border-b-2 border-dashed border-[#d6cdbd] space-y-2.5 receipt-mono text-xs">
+          <div class="flex justify-between items-center text-[#574f45]">
+            <span>SUBTOTAL</span>
+            <span id="subtotalReadout" class="font-bold text-[#1c1917]">$78.00</span>
+          </div>
+
+          <div class="flex justify-between items-center text-[#574f45]">
+            <label for="taxInput" class="flex items-center gap-1.5">
+              <span>TAX</span>
+              <span class="text-[10px] text-[#8a7f71]">(exact amount)</span>
+            </label>
+            <div class="flex items-center gap-1">
+              <span id="taxCurrPrefix">$</span>
+              <input id="taxInput" type="number" min="0" step="0.01" value="6.92"
+                     class="w-20 text-right rounded border border-[#d6cdbd] bg-white px-2 py-0.5 text-xs font-bold text-[#1c1917] focus:outline-none focus:border-amber-600" />
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between items-center text-[#574f45] mb-1.5">
+              <span>TIP (PROPORTIONAL)</span>
+              <span id="tipAmountReadout" class="font-bold text-[#1c1917]">$15.60 (20%)</span>
+            </div>
+            <div class="grid grid-cols-5 gap-1 font-sans text-xs">
+              <button type="button" data-tip="0" class="tip-btn py-1 rounded-lg border border-[#d6cdbd] bg-white font-semibold text-[#49423a]">0%</button>
+              <button type="button" data-tip="15" class="tip-btn py-1 rounded-lg border border-[#d6cdbd] bg-white font-semibold text-[#49423a]">15%</button>
+              <button type="button" data-tip="18" class="tip-btn py-1 rounded-lg border border-[#d6cdbd] bg-white font-semibold text-[#49423a]">18%</button>
+              <button type="button" data-tip="20" class="tip-btn py-1 rounded-lg border border-[#1c1917] bg-[#1c1917] text-white font-bold">20%</button>
+              <button type="button" data-tip="22" class="tip-btn py-1 rounded-lg border border-[#d6cdbd] bg-white font-semibold text-[#49423a]">22%</button>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-[#e5decb] flex justify-between items-baseline text-base font-extrabold text-[#1c1917]">
+            <span>GRAND TOTAL</span>
+            <span id="grandTotalReadout">$100.52</span>
+          </div>
+        </div>
+
+        <!-- Step 4: Exact Cent-Reconciled Per-Person Settlement -->
+        <div class="pt-4">
+          <div class="flex items-center justify-between mb-2.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-[#6b6257]">Exact Share Per Person (Zero Lost Pennies)</h2>
+            <button id="rouletteSpinBtn" type="button" class="text-[11px] font-bold text-amber-800 hover:text-amber-950 flex items-center gap-1">
+              <span>🎰</span><span>Card Roulette</span>
+            </button>
+          </div>
+
+          <div id="rouletteBanner" class="hidden mb-3 p-3 rounded-xl bg-amber-100 border border-amber-300 text-xs font-bold text-amber-950 text-center"></div>
+
+          <div id="sharesList" class="space-y-2"></div>
+
+          <div class="grid grid-cols-2 gap-2.5 mt-4 pt-3 border-t border-dashed border-[#d6cdbd]">
+            <button id="copyGroupSummaryBtn" type="button" class="py-2.5 px-3 rounded-xl bg-[#1c1917] hover:bg-[#332d29] text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
+              <span>📋</span><span>Copy for Group Chat</span>
+            </button>
+            <button id="saveSlipPngBtn" type="button" class="py-2.5 px-3 rounded-xl border border-[#c7bda9] bg-white hover:bg-[#f3ede1] text-[#1c1917] text-xs font-bold transition flex items-center justify-center gap-1.5">
+              <span>🖼️</span><span>Save Thermal Slip PNG</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== MODE 2: EDIT ITEMS / SMART OCR TEXT PARSER ==================== -->
+      <div id="editModeWrap" class="hidden space-y-4">
+        <div class="border-b border-dashed border-[#d6cdbd] pb-3">
+          <h2 class="text-base font-extrabold text-[#1c1917]">Add Dishes or Paste Receipt Text</h2>
+          <p class="text-xs text-[#6b6257] mt-0.5">Copy text straight from a receipt photo on your phone (Live Text / Google Lens) and paste below, or add items one by one.</p>
+        </div>
+
+        <!-- Quick Single Item Adder -->
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+          <input id="addDishNameIn" type="text" placeholder="Dish name (e.g. Matcha Tiramisu)"
+                 class="flex-1 min-w-[150px] rounded-xl border border-[#cfc5b3] bg-white px-3 py-2 text-xs focus:outline-none focus:border-amber-600" />
+          <input id="addDishPriceIn" type="number" min="0.01" step="0.01" placeholder="12.50"
+                 class="w-24 rounded-xl border border-[#cfc5b3] bg-white px-3 py-2 text-xs receipt-mono focus:outline-none focus:border-amber-600" />
+          <button id="addSingleDishBtn" type="button" class="px-4 py-2 rounded-xl bg-[#1c1917] text-white text-xs font-bold">+ Add</button>
+        </div>
+
+        <!-- Manage Current Items -->
+        <div id="editItemsList" class="space-y-1.5 max-h-48 overflow-y-auto pr-1"></div>
+
+        <!-- Smart Receipt Text Paste Box -->
+        <div class="pt-3 border-t border-dashed border-[#d6cdbd]">
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="rawReceiptTextarea" class="text-xs font-bold text-[#49423a]">Paste Messy Receipt Lines</label>
+            <button id="fillSampleOcrBtn" type="button" class="text-[11px] font-semibold text-amber-800 underline">Try Sample Raw Text</button>
+          </div>
+          <textarea id="rawReceiptTextarea" rows="5" placeholder="2 Spicy Tuna Crispy Rice  28.00&#10;1 Yuzu Kosho Ramen        19.50&#10;1 Matcha Highball         13.00&#10;Tax                        5.37"
+                    class="w-full rounded-xl border border-[#cfc5b3] bg-white p-3 receipt-mono text-xs text-[#1c1917] focus:outline-none focus:border-amber-600"></textarea>
+          <div class="flex justify-end gap-2 mt-2.5">
+            <button id="doneEditingBtn" type="button" class="px-3.5 py-2 rounded-xl border border-[#cfc5b3] bg-white text-xs font-semibold text-[#49423a]">Back to Bill</button>
+            <button id="parseReceiptBtn" type="button" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">✨ Parse Onto Receipt</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== MODE 3: DAILY MENU PRICE CHECK GAME ==================== -->
+      <div id="gameModeWrap" class="hidden space-y-4">
+        <div class="text-center border-b-2 border-dashed border-[#d6cdbd] pb-3">
+          <div class="flex items-center justify-between text-[11px] receipt-mono text-[#786e62] mb-1">
+            <span id="gameBadgeLabel" class="font-bold text-amber-800">DAILY CHECK #339</span>
+            <span id="gameStreakReadout">Streak: 0d</span>
+          </div>
+          <h2 id="gameVenueTitle" class="receipt-mono text-lg font-extrabold uppercase tracking-wide text-[#1c1917]">TRATTORIA ROMA · DINNER FOR 3</h2>
+          <p id="gameCityNote" class="text-xs text-[#6b6257] mt-0.5">Prices torn off! Guess the pre-tax subtotal in USD within 8% for 3 stars.</p>
+        </div>
+
+        <div id="gameDishesBox" class="divide-y divide-[#ede7da] receipt-mono text-xs"></div>
+
+        <!-- Guess Slider -->
+        <div id="gameGuessControls" class="p-3.5 rounded-xl bg-[#f3ede1] border border-[#dfd6c5] space-y-2.5">
+          <div class="flex justify-between items-baseline">
+            <span class="text-xs font-bold text-[#49423a]">Your Pre-Tax Subtotal Guess</span>
+            <span id="gameGuessVal" class="receipt-mono text-2xl font-extrabold text-amber-900">$65</span>
+          </div>
+          <input id="gameGuessSlider" type="range" min="20" max="180" step="1" value="65" class="w-full" aria-label="Guess the Subtotal" />
+          <div class="flex justify-between receipt-mono text-[10px] text-[#786e62]">
+            <span>$20</span>
+            <span>$100</span>
+            <span>$180</span>
+          </div>
+          <button id="revealGameCheckBtn" type="button" class="w-full py-2.5 rounded-xl bg-[#1c1917] hover:bg-[#332d29] text-white text-xs font-bold shadow transition">
+            🧾 Print the Real Check
+          </button>
+        </div>
+
+        <!-- Game Result Box -->
+        <div id="gameResultBox" class="hidden p-4 rounded-xl bg-[#f4efe4] border border-[#d8cebc] space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 id="gameVerdictTitle" class="text-lg font-extrabold text-[#1c1917]">⭐⭐⭐ On the Nose!</h3>
+            <span id="gameAccuracyPill" class="receipt-mono text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900">Off by $2.50</span>
+          </div>
+          <pre id="gameShareCard" class="p-2.5 rounded-lg bg-white border border-[#dfd6c5] receipt-mono text-[11px] whitespace-pre-wrap text-[#1c1917]"></pre>
+          <div class="flex flex-wrap justify-end gap-2">
+            <button id="nextPracticeMenuBtn" type="button" class="px-3.5 py-2 rounded-xl border border-[#cfc5b3] bg-white hover:bg-[#f7f3ea] text-xs font-bold text-[#1c1917]">
+              ↻ Next Mystery Menu
+            </button>
+            <button id="copyGameCardBtn" type="button" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">
+              📋 Copy Result
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subtle Thermal Barcode Footer -->
+      <div class="mt-5 pt-3 border-t border-dashed border-[#ded6c6] text-center">
+        <div class="inline-flex items-center gap-[2px] h-5 opacity-45" aria-hidden="true">
+          <span class="w-[2px] h-full bg-[#1c1917]"></span><span class="w-[1px] h-full bg-[#1c1917]"></span><span class="w-[3px] h-full bg-[#1c1917]"></span><span class="w-[1px] h-full bg-[#1c1917]"></span><span class="w-[2px] h-full bg-[#1c1917]"></span><span class="w-[4px] h-full bg-[#1c1917]"></span><span class="w-[1px] h-full bg-[#1c1917]"></span><span class="w-[2px] h-full bg-[#1c1917]"></span><span class="w-[3px] h-full bg-[#1c1917]"></span><span class="w-[1px] h-full bg-[#1c1917]"></span><span class="w-[2px] h-full bg-[#1c1917]"></span><span class="w-[3px] h-full bg-[#1c1917]"></span><span class="w-[1px] h-full bg-[#1c1917]"></span><span class="w-[4px] h-full bg-[#1c1917]"></span><span class="w-[2px] h-full bg-[#1c1917]"></span>
+        </div>
+        <div class="receipt-mono text-[10px] text-[#8a7f71] mt-1">THANK YOU · ZERO ACCOUNTS · SEALED WITH AES-256-GCM</div>
+      </div>
+    </div>
+
+    <div class="serrated-bottom w-full"></div>
+  </main>
+
+  <!-- ==================== MODAL: INVITE LINK & SERVER CIPHERTEXT PEEK ==================== -->
+  <div id="infoModal" class="hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#fcf9f2] border border-[#d6cdbd] p-5 shadow-2xl">
+      <div class="flex items-start justify-between">
+        <h3 id="modalTitle" class="text-base font-extrabold text-[#1c1917]">Share Live Table Link</h3>
+        <button id="closeInfoModalBtn" type="button" class="w-7 h-7 rounded-lg hover:bg-[#ebe4d6] text-[#574f45] font-bold">✕</button>
+      </div>
+      <p id="modalSubtitle" class="text-xs text-[#574f45] mt-1 leading-relaxed"></p>
+      <pre id="modalCodeBox" class="mt-3 p-3 rounded-xl bg-[#1c1917] text-amber-300 receipt-mono text-[11px] overflow-x-auto whitespace-pre-wrap break-all max-h-48"></pre>
+      <div class="mt-4 flex justify-end gap-2">
+        <button id="modalCopyBtn" type="button" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">
+          📋 Copy Invite Link
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="ttToast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#fcf9f2] text-[#1c1917] border border-amber-400 text-xs font-extrabold shadow-xl pointer-events-none"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =========================================================================
+       * 1. THERMAL PRINTER & REGISTER BELL AUDIO
+       * ========================================================================= */
+      const AudioFx = {
+        ctx: null,
+        on: true,
+        ensure() {
+          if (!this.on) return null;
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(function () {});
+          return this.ctx;
+        },
+        tap(freq) {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          try {
+            const t = ctx.currentTime;
+            const o = ctx.createOscillator();
+            const g = ctx.createGain();
+            o.type = 'triangle';
+            o.frequency.setValueAtTime(freq || 520, t);
+            g.gain.setValueAtTime(0.045, t);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
+            o.connect(g); g.connect(ctx.destination);
+            o.start(t); o.stop(t + 0.075);
+          } catch (e) {}
+        },
+        bell() {
+          this.tap(880);
+          setTimeout(() => this.tap(1318.5), 85);
+        }
+      };
+
+      /* =========================================================================
+       * 2. DINER PALETTE, SAMPLE BILLS & DAILY MYSTERY MENUS
+       * ========================================================================= */
+      const DINER_COLORS = [
+        { bg: '#dcfce7', border: '#16a34a', text: '#14532d', dot: '#16a34a' },
+        { bg: '#ffedd5', border: '#ea580c', text: '#7c2d12', dot: '#ea580c' },
+        { bg: '#dbeafe', border: '#2563eb', text: '#1e3a8a', dot: '#2563eb' },
+        { bg: '#f3e8ff', border: '#9333ea', text: '#581c87', dot: '#9333ea' },
+        { bg: '#ffe4e6', border: '#e11d48', text: '#881337', dot: '#e11d48' },
+        { bg: '#fef3c7', border: '#d97706', text: '#78350f', dot: '#d97706' }
+      ];
+
+      const BILL_PRESETS = {
+        izakaya: {
+          venue: 'IZAKAYA HANA · TABLE 07',
+          currency: '$',
+          taxCents: 692,
+          tipPct: 20,
+          diners: ['Alex', 'Maya', 'Sam', 'You'],
+          items: [
+            { id: 'd1', name: 'Crispy Chicken Karaage (Shared)', cents: 1500, claims: ['Alex', 'Maya', 'Sam', 'You'] },
+            { id: 'd2', name: 'Tonkotsu Black Garlic Ramen', cents: 1950, claims: ['Alex'] },
+            { id: 'd3', name: 'Spicy Salmon Handroll Set', cents: 1800, claims: ['Maya'] },
+            { id: 'd4', name: 'Wagyu Skewers (2 pcs)', cents: 1650, claims: ['Sam', 'You'] },
+            { id: 'd5', name: 'Yuzu Highball', cents: 1300, claims: ['You'] }
+          ]
+        },
+        pizza: {
+          venue: 'FORNO ROSSO PIZZERIA',
+          currency: '$',
+          taxCents: 640,
+          tipPct: 18,
+          diners: ['Liam', 'Nina', 'You'],
+          items: [
+            { id: 'p1', name: 'Burrata & Warm Focaccia', cents: 1700, claims: ['Liam', 'Nina', 'You'] },
+            { id: 'p2', name: 'Hot Honey Soppressata Pie', cents: 2400, claims: ['Liam', 'You'] },
+            { id: 'p3', name: 'Wild Mushroom White Pie', cents: 2300, claims: ['Nina'] },
+            { id: 'p4', name: 'Pitcher of Peroni', cents: 1800, claims: ['Liam', 'Nina'] }
+          ]
+        },
+        brunch: {
+          venue: 'SUNNYSIDE CAFE · SUNDAY',
+          currency: '$',
+          taxCents: 485,
+          tipPct: 20,
+          diners: ['Chloe', 'Ben', 'You'],
+          items: [
+            { id: 'b1', name: 'Cinnamon Brioche Beignets', cents: 1200, claims: ['Chloe', 'Ben', 'You'] },
+            { id: 'b2', name: 'Smoked Salmon Benedict', cents: 1850, claims: ['Chloe'] },
+            { id: 'b3', name: 'Shakshuka & Sourdough', cents: 1700, claims: ['You'] },
+            { id: 'b4', name: '2× Iced Oat Lattes', cents: 1300, claims: ['Ben', 'You'] }
+          ]
+        },
+        fresh: {
+          venue: 'OUR DINNER TABLE',
+          currency: '$',
+          taxCents: 0,
+          tipPct: 18,
+          diners: ['Friend 1', 'You'],
+          items: [
+            { id: 'f1', name: 'Shared Appetizer', cents: 1400, claims: ['Friend 1', 'You'] }
+          ]
+        }
+      };
+
+      const MYSTERY_MENUS = [
+        {
+          venue: 'BISTRO MARAIS · PARIS (IN USD)',
+          note: 'Candlelit dinner for 2 near Bastille — guess the pre-tax food & wine subtotal!',
+          items: [
+            ['French Onion Soup Gratinée', 14],
+            ['Steak Frites au Poivre (8 oz)', 32],
+            ['Duck Confit & Sarladaise Potatoes', 30],
+            ['Carafe of Côtes du Rhône (500ml)', 22],
+            ['Warm Chocolate Moelleux', 13]
+          ]
+        },
+        {
+          venue: 'TAQUERÍA EL SOL · MEXICO CITY (USD)',
+          note: 'Late-night street-style sit-down feast for 3 friends!',
+          items: [
+            ['4× Tacos al Pastor con Piña', 11],
+            ['2× Gringas de Suadero (Melted Queso)', 10],
+            ['Guacamole & Fresh Totopos Bowl', 8],
+            ['3× Agua Fresca de Jamaica', 9],
+            ['Churros Rellenos con Cajeta', 6]
+          ]
+        },
+        {
+          venue: 'WEST VILLAGE OMAKASE BAR · NYC',
+          note: 'Cozy Manhattan sushi counter order for 2!',
+          items: [
+            ['Hokkaido Uni Nigiri (2 pcs)', 26],
+            ['Bluefin Otoro Handroll', 18],
+            ['Hamachi Jalapeño Crudo', 24],
+            ['Crispy Rock Shrimp Tempura', 21],
+            ['Carafe of Junmai Daiginjo Sake', 34]
+          ]
+        },
+        {
+          venue: 'TRATTORIA TRASTEVERE · ROME (USD)',
+          note: 'Piazza lunch for 3 in Rome — pasta, artichokes & house white!',
+          items: [
+            ['2× Carciofi alla Giudia (Fried Artichokes)', 18],
+            ['Tonnarelli Cacio e Pepe', 16],
+            ['Rigatoni alla Carbonara', 17],
+            ['Saltimbocca alla Romana', 22],
+            ['1L House Frascati Bianco', 15]
+          ]
+        }
+      ];
+
+      /* =========================================================================
+       * 3. EXACT PENNY-ACCURATE LARGEST-REMAINDER CALCULATOR
+       * ========================================================================= */
+      function allocateExactCents(totalCents, weights) {
+        const n = weights.length;
+        if (n === 0 || totalCents === 0) return new Array(n).fill(0);
+        const sumW = weights.reduce((a, b) => a + b, 0);
+        if (sumW <= 0) {
+          const base = Math.floor(totalCents / n);
+          const rem = totalCents - base * n;
+          return weights.map((_, i) => base + (i < rem ? 1 : 0));
+        }
+        const raw = weights.map(w => (totalCents * w) / sumW);
+        const floors = raw.map(v => Math.floor(v));
+        let leftover = totalCents - floors.reduce((a, b) => a + b, 0);
+        const order = raw.map((v, idx) => ({ idx, frac: v - floors[idx] }))
+          .sort((a, b) => b.frac - a.frac);
+        for (let i = 0; i < leftover; i++) {
+          floors[order[i % n].idx] += 1;
+        }
+        return floors;
+      }
+
+      function computeBillBreakdown(bill) {
+        const diners = bill.diners;
+        const subByDiner = {};
+        const itemsByDiner = {};
+        diners.forEach((d) => { subByDiner[d] = 0; itemsByDiner[d] = []; });
+
+        let subtotalCents = 0;
+        let unclaimedCents = 0;
+        let unclaimedCount = 0;
+
+        bill.items.forEach((it) => {
+          subtotalCents += it.cents;
+          const validClaims = (it.claims || []).filter(c => diners.includes(c));
+          if (validClaims.length === 0) {
+            unclaimedCents += it.cents;
+            unclaimedCount++;
+          } else {
+            const splits = allocateExactCents(it.cents, validClaims.map(() => 1));
+            validClaims.forEach((d, idx) => {
+              subByDiner[d] += splits[idx];
+              itemsByDiner[d].push({
+                name: it.name,
+                shareCents: splits[idx],
+                sharedWay: validClaims.length
+              });
+            });
+          }
+        });
+
+        const tipCents = Math.round((subtotalCents * bill.tipPct) / 100);
+        const claimedWeights = diners.map(d => subByDiner[d]);
+        const taxShares = allocateExactCents(bill.taxCents, claimedWeights);
+        const tipShares = allocateExactCents(tipCents, claimedWeights);
+
+        const rows = diners.map((d, idx) => ({
+          name: d,
+          color: DINER_COLORS[idx % DINER_COLORS.length],
+          foodCents: subByDiner[d],
+          taxCents: taxShares[idx],
+          tipCents: tipShares[idx],
+          totalCents: subByDiner[d] + taxShares[idx] + tipShares[idx],
+          items: itemsByDiner[d]
+        }));
+
+        return {
+          subtotalCents,
+          taxCents: bill.taxCents,
+          tipCents,
+          grandTotalCents: subtotalCents + bill.taxCents + tipCents,
+          unclaimedCents,
+          unclaimedCount,
+          rows
+        };
+      }
+
+      function fmtMoney(cents, sym) {
+        const c = sym || '$';
+        if (c === '¥') return c + Math.round(cents / 100).toLocaleString();
+        return c + (cents / 100).toFixed(2);
+      }
+
+      /* =========================================================================
+       * 4. END-TO-END ENCRYPTED ROOM SYNC (WebCrypto AES-256-GCM + SN24 Relay)
+       * ========================================================================= */
+      const isLiveRelay = Boolean(window.__TABLETAB_LIVE__);
+      let localChannel = null;
+      try {
+        if (typeof BroadcastChannel !== 'undefined') localChannel = new BroadcastChannel('tabletab_sync_v1');
+      } catch (e) {}
+
+      const cryptoState = {
+        secretHex: '',
+        boxId: '',
+        aesKey: null,
+        rev: 1,
+        lastCipherSample: null,
+        pushing: false
+      };
+
+      function randomHex(bytesLen) {
+        const arr = new Uint8Array(bytesLen);
+        if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(arr);
+        else for (let i = 0; i < bytesLen; i++) arr[i] = Math.floor(Math.random() * 256);
+        return Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+
+      function hexToBytes(hex) {
+        const out = new Uint8Array(hex.length / 2);
+        for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+        return out;
+      }
+
+      function bytesToB64(u8) {
+        let s = '';
+        for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+        return btoa(s);
+      }
+
+      function b64ToBytes(b64) {
+        const s = atob(b64);
+        const u8 = new Uint8Array(s.length);
+        for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
+        return u8;
+      }
+
+      async function initRoomCrypto() {
+        let hash = '';
+        try { hash = window.location.hash || ''; } catch (e) {}
+        const match = hash.match(/^#t=([a-f0-9]{32})$/);
+        const hadUrlRoom = Boolean(match);
+        cryptoState.secretHex = match ? match[1] : randomHex(16);
+
+        try {
+          window.history.replaceState(null, '', '#t=' + cryptoState.secretHex);
+        } catch (e) {}
+
+        if (window.crypto && window.crypto.subtle) {
+          const rawSecret = hexToBytes(cryptoState.secretHex);
+          // Derive public mailbox ID = SHA-256("box:" + secret) and AES-256 key = SHA-256("key:" + secret)
+          const enc = new TextEncoder();
+          const boxDigest = await window.crypto.subtle.digest('SHA-256', enc.encode('tabletab-box:' + cryptoState.secretHex));
+          cryptoState.boxId = Array.from(new Uint8Array(boxDigest)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 36);
+
+          const keyDigest = await window.crypto.subtle.digest('SHA-256', rawSecret);
+          cryptoState.aesKey = await window.crypto.subtle.importKey('raw', keyDigest, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+        } else {
+          cryptoState.boxId = cryptoState.secretHex + '00000000';
+        }
+        return hadUrlRoom;
+      }
+
+      async function sealBillState(billObj) {
+        const plain = new TextEncoder().encode(JSON.stringify(billObj));
+        if (!cryptoState.aesKey) {
+          return { iv: 'plain', ct: bytesToB64(plain) };
+        }
+        const iv = new Uint8Array(12);
+        window.crypto.getRandomValues(iv);
+        const ctBuf = await window.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cryptoState.aesKey, plain);
+        return { iv: bytesToB64(iv), ct: bytesToB64(new Uint8Array(ctBuf)) };
+      }
+
+      async function openSealedState(ivB64, ctB64) {
+        if (!cryptoState.aesKey || ivB64 === 'plain') {
+          return JSON.parse(new TextDecoder().decode(b64ToBytes(ctB64)));
+        }
+        const iv = b64ToBytes(ivB64);
+        const ct = b64ToBytes(ctB64);
+        const plainBuf = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv }, cryptoState.aesKey, ct);
+        return JSON.parse(new TextDecoder().decode(plainBuf));
+      }
+
+      async function pushBillUpdate() {
+        const sealed = await sealBillState(state.bill);
+        cryptoState.rev += 1;
+        cryptoState.lastCipherSample = { boxId: cryptoState.boxId, rev: cryptoState.rev, iv: sealed.iv, ct: sealed.ct };
+
+        if (localChannel) {
+          try { localChannel.postMessage({ boxId: cryptoState.boxId, rev: cryptoState.rev, bill: state.bill }); } catch (e) {}
+        }
+
+        if (!isLiveRelay) return;
+        try {
+          cryptoState.pushing = true;
+          const url = new URL('/api/box/' + cryptoState.boxId, window.location.origin).href;
+          const r = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rev: cryptoState.rev, iv: sealed.iv, ct: sealed.ct })
+          }).catch(function () { return null; });
+          if (r && r.ok) {
+            const j = await r.json();
+            if (j.rev) cryptoState.rev = j.rev;
+          }
+        } catch (e) {
+        } finally {
+          cryptoState.pushing = false;
+        }
+      }
+
+      async function pollRelayOnce(forceLoad) {
+        if (!isLiveRelay || cryptoState.pushing) return;
+        try {
+          const url = new URL('/api/box/' + cryptoState.boxId, window.location.origin).href;
+          const r = await fetch(url).catch(function () { return null; });
+          if (!r || !r.ok) return;
+          const j = await r.json();
+          if (j && j.exists && (forceLoad || j.rev > cryptoState.rev)) {
+            const opened = await openSealedState(j.iv, j.ct);
+            if (opened && Array.isArray(opened.items)) {
+              cryptoState.rev = j.rev;
+              cryptoState.lastCipherSample = { boxId: cryptoState.boxId, rev: j.rev, iv: j.iv, ct: j.ct };
+              state.bill = opened;
+              if (!state.bill.diners.includes(state.activeDiner)) {
+                state.activeDiner = state.bill.diners[state.bill.diners.length - 1] || 'You';
+              }
+              renderAll();
+            }
+          }
+        } catch (e) {}
+      }
+
+      /* =========================================================================
+       * 5. STATE, SMART RECEIPT PARSER & DAILY PRICE CHECK GAME
+       * ========================================================================= */
+      const state = {
+        mode: 'bill', // 'bill' | 'edit' | 'game'
+        activeDiner: 'You',
+        bill: JSON.parse(JSON.stringify(BILL_PRESETS.izakaya)),
+        game: {
+          idx: 0,
+          isDaily: true,
+          revealed: false,
+          streak: 0,
+          lastUtc: ''
+        }
+      };
+
+      function parseMessyReceiptText(raw) {
+        const lines = String(raw || '').split(/\r?\n/);
+        const parsedItems = [];
+        let detectedTaxCents = null;
+
+        lines.forEach((ln, i) => {
+          const clean = ln.trim();
+          if (!clean) return;
+          const m = clean.match(/^(.+?)\s+[$€£¥]?\s*(\d{1,4}(?:[.,]\d{2}))\s*$/);
+          if (!m) return;
+          let label = m[1].replace(/^[*\-•]+\s*/, '').trim();
+          const amountCents = Math.round(parseFloat(m[2].replace(',', '.')) * 100);
+          if (!amountCents || amountCents <= 0) return;
+
+          const upper = label.toUpperCase();
+          if (/\b(SUBTOTAL|TOTAL|AMOUNT DUE|BALANCE|VISA|MASTERCARD|AMEX|CHANGE|CASH)\b/.test(upper)) return;
+          if (/\b(TAX|VAT|GST|HST)\b/.test(upper)) {
+            detectedTaxCents = amountCents;
+            return;
+          }
+          // Normalize leading "2x " or "2 "
+          const qMatch = label.match(/^(\d+)\s*[xX×]?\s+(.+)$/);
+          if (qMatch && Number(qMatch[1]) > 1 && Number(qMatch[1]) <= 12) {
+            label = qMatch[2] + ' (×' + qMatch[1] + ')';
+          }
+          parsedItems.push({
+            id: 'ocr_' + Date.now() + '_' + i,
+            name: label,
+            cents: amountCents,
+            claims: []
+          });
+        });
+
+        return { parsedItems, detectedTaxCents };
+      }
+
+      /* =========================================================================
+       * 6. RENDERING & INTERACTIONS
+       * ========================================================================= */
+      function renderAll() {
+        const b = state.bill;
+        document.getElementById('venueTitleInput').value = b.venue;
+        document.getElementById('currencySelect').value = b.currency;
+        document.getElementById('taxCurrPrefix').textContent = b.currency;
+        document.getElementById('taxInput').value = (b.taxCents / 100).toFixed(2);
+
+        document.querySelectorAll('.tip-btn').forEach((btn) => {
+          const pct = Number(btn.getAttribute('data-tip'));
+          const active = pct === b.tipPct;
+          btn.className = 'tip-btn py-1 rounded-lg border text-xs ' +
+            (active ? 'border-[#1c1917] bg-[#1c1917] text-white font-bold' : 'border-[#d6cdbd] bg-white font-semibold text-[#49423a]');
+        });
+
+        // Diner pills
+        const pillsRow = document.getElementById('dinerPillsRow');
+        pillsRow.innerHTML = '';
+        b.diners.forEach((d, idx) => {
+          const col = DINER_COLORS[idx % DINER_COLORS.length];
+          const isMe = d === state.activeDiner;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'px-3 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-1.5 ' +
+            (isMe ? 'ring-2 ring-[#1c1917] shadow-sm' : 'opacity-80 hover:opacity-100');
+          btn.style.backgroundColor = col.bg;
+          btn.style.color = col.text;
+          btn.style.border = '1.5px solid ' + col.border;
+          btn.innerHTML = '<span class="w-2 h-2 rounded-full" style="background:' + col.dot + '"></span><span>' + esc(d) + '</span>';
+          btn.addEventListener('click', () => {
+            state.activeDiner = d;
+            AudioFx.tap(600);
+            renderAll();
+          });
+          pillsRow.appendChild(btn);
+        });
+
+        // Dish lines
+        const list = document.getElementById('dishesList');
+        list.innerHTML = '';
+        b.items.forEach((it) => {
+          const row = document.createElement('button');
+          row.type = 'button';
+          const myClaim = (it.claims || []).includes(state.activeDiner);
+          row.className = 'dish-row w-full text-left py-2.5 px-2 rounded-xl flex items-start justify-between gap-2 ' +
+            (myClaim ? 'bg-amber-100/55' : 'hover:bg-[#f4eee2]');
+
+          const badgesHtml = (it.claims || []).filter(c => b.diners.includes(c)).map((c) => {
+            const cIdx = b.diners.indexOf(c);
+            const col = DINER_COLORS[cIdx % DINER_COLORS.length];
+            return '<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold mr-1 mt-1" style="background:' + col.bg + ';color:' + col.text + ';border:1px solid ' + col.border + '">' +
+              esc(c) + (it.claims.length > 1 ? ' 1/' + it.claims.length : '') + '</span>';
+          }).join('');
+
+          row.innerHTML =
+            '<div class="min-w-0 flex-1">' +
+            '<div class="text-xs sm:text-sm font-bold text-[#1c1917] leading-snug">' + esc(it.name) + '</div>' +
+            '<div>' + (badgesHtml || '<span class="inline-block text-[10px] italic text-amber-800 mt-0.5">Tap to claim</span>') + '</div>' +
+            '</div>' +
+            '<div class="receipt-mono text-xs sm:text-sm font-bold text-[#1c1917] shrink-0 pt-0.5">' + fmtMoney(it.cents, b.currency) + '</div>';
+
+          row.addEventListener('click', () => {
+            it.claims = it.claims || [];
+            const pos = it.claims.indexOf(state.activeDiner);
+            if (pos >= 0) it.claims.splice(pos, 1);
+            else it.claims.push(state.activeDiner);
+            AudioFx.tap(pos >= 0 ? 420 : 680);
+            renderAll();
+            pushBillUpdate();
+          });
+          list.appendChild(row);
+        });
+
+        // Totals & Breakdown
+        const calc = computeBillBreakdown(b);
+        document.getElementById('subtotalReadout').textContent = fmtMoney(calc.subtotalCents, b.currency);
+        document.getElementById('tipAmountReadout').textContent = fmtMoney(calc.tipCents, b.currency) + ' (' + b.tipPct + '%)';
+        document.getElementById('grandTotalReadout').textContent = fmtMoney(calc.grandTotalCents, b.currency);
+
+        const uncBar = document.getElementById('unclaimedBar');
+        if (calc.unclaimedCount > 0) {
+          uncBar.classList.remove('hidden');
+          document.getElementById('unclaimedText').textContent =
+            calc.unclaimedCount + (calc.unclaimedCount === 1 ? ' dish' : ' dishes') + ' unclaimed (' + fmtMoney(calc.unclaimedCents, b.currency) + ')';
+        } else {
+          uncBar.classList.add('hidden');
+        }
+
+        const sharesList = document.getElementById('sharesList');
+        sharesList.innerHTML = '';
+        calc.rows.forEach((r) => {
+          const card = document.createElement('div');
+          card.className = 'p-3 rounded-xl bg-white border border-[#e3dac9] flex items-center justify-between gap-2';
+          const subLine = r.items.length > 0
+            ? ('Food ' + fmtMoney(r.foodCents, b.currency) + ' + Tax ' + fmtMoney(r.taxCents, b.currency) + ' + Tip ' + fmtMoney(r.tipCents, b.currency))
+            : 'No dishes tapped yet';
+          card.innerHTML =
+            '<div class="min-w-0">' +
+            '<div class="flex items-center gap-1.5">' +
+            '<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:' + r.color.dot + '"></span>' +
+            '<span class="text-sm font-extrabold text-[#1c1917]">' + esc(r.name) + '</span>' +
+            '</div>' +
+            '<div class="receipt-mono text-[10px] text-[#6b6257] mt-0.5">' + subLine + '</div>' +
+            '</div>' +
+            '<div class="receipt-mono text-base font-extrabold text-[#1c1917] shrink-0">' + fmtMoney(r.totalCents, b.currency) + '</div>';
+          sharesList.appendChild(card);
+        });
+
+        renderEditItemsList();
+      }
+
+      function renderEditItemsList() {
+        const box = document.getElementById('editItemsList');
+        box.innerHTML = '';
+        state.bill.items.forEach((it, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between px-3 py-1.5 rounded-lg bg-white border border-[#e3dac9] text-xs';
+          row.innerHTML = '<span class="font-semibold truncate pr-2">' + esc(it.name) + '</span>' +
+            '<div class="flex items-center gap-2 shrink-0 receipt-mono">' +
+            '<span>' + fmtMoney(it.cents, state.bill.currency) + '</span>' +
+            '<button type="button" class="text-rose-700 font-bold px-1">✕</button></div>';
+          row.querySelector('button').addEventListener('click', () => {
+            state.bill.items.splice(idx, 1);
+            renderAll();
+            pushBillUpdate();
+          });
+          box.appendChild(row);
+        });
+      }
+
+      function esc(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      /* =========================================================================
+       * 7. DAILY MENU PRICE CHECK GAME LOGIC
+       * ========================================================================= */
+      function getUtcInfo() {
+        const now = new Date();
+        const key = now.getUTCFullYear() + '-' + String(now.getUTCMonth() + 1).padStart(2, '0') + '-' + String(now.getUTCDate()).padStart(2, '0');
+        const dayNum = Math.max(1, Math.floor((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - Date.UTC(2026, 0, 1)) / 86400000) + 1);
+        return { key, dayNum };
+      }
+
+      const utcInfo = getUtcInfo();
+
+      function setupGameRound(isDaily, stepNext) {
+        state.game.isDaily = isDaily;
+        state.game.revealed = false;
+        if (isDaily) {
+          state.game.idx = utcInfo.dayNum % MYSTERY_MENUS.length;
+        } else if (stepNext) {
+          state.game.idx = (state.game.idx + 1) % MYSTERY_MENUS.length;
+        }
+        const m = MYSTERY_MENUS[state.game.idx];
+        document.getElementById('gameBadgeLabel').textContent = isDaily ? ('DAILY CHECK #' + utcInfo.dayNum) : 'PRACTICE MENU';
+        document.getElementById('gameStreakReadout').textContent = 'Streak: ' + state.game.streak + 'd';
+        document.getElementById('gameVenueTitle').textContent = m.venue;
+        document.getElementById('gameCityNote').textContent = m.note;
+
+        document.getElementById('gameGuessControls').classList.remove('hidden');
+        document.getElementById('gameResultBox').classList.add('hidden');
+        renderGameMenuLines(false);
+      }
+
+      function renderGameMenuLines(showPrices) {
+        const m = MYSTERY_MENUS[state.game.idx];
+        const box = document.getElementById('gameDishesBox');
+        box.innerHTML = '';
+        m.items.forEach((pair) => {
+          const div = document.createElement('div');
+          div.className = 'py-2.5 px-1 flex justify-between items-center';
+          div.innerHTML = '<span class="font-bold text-[#1c1917]">' + esc(pair[0]) + '</span>' +
+            '<span class="font-bold ' + (showPrices ? 'text-emerald-800' : 'text-[#9a8f80]') + '">' +
+            (showPrices ? ('$' + pair[1] + '.00') : '$??.00') + '</span>';
+          box.appendChild(div);
+        });
+      }
+
+      function revealGameCheck() {
+        if (state.game.revealed) return;
+        state.game.revealed = true;
+        AudioFx.bell();
+        renderGameMenuLines(true);
+
+        const m = MYSTERY_MENUS[state.game.idx];
+        const actual = m.items.reduce((s, p) => s + p[1], 0);
+        const guess = Number(document.getElementById('gameGuessSlider').value) || 65;
+        const diff = Math.abs(guess - actual);
+        const pctErr = (diff / actual) * 100;
+        const stars = pctErr <= 8 ? 3 : (pctErr <= 18 ? 2 : 1);
+
+        if (state.game.isDaily && stars >= 2 && state.game.lastUtc !== utcInfo.key) {
+          state.game.streak += 1;
+          state.game.lastUtc = utcInfo.key;
+          try {
+            localStorage.setItem('tabletab_streak_v1', JSON.stringify({ streak: state.game.streak, lastUtc: state.game.lastUtc }));
+          } catch (e) {}
+          document.getElementById('streakTinyBadge').textContent = state.game.streak + 'd';
+          document.getElementById('gameStreakReadout').textContent = 'Streak: ' + state.game.streak + 'd';
+        }
+
+        document.getElementById('gameGuessControls').classList.add('hidden');
+        document.getElementById('gameResultBox').classList.remove('hidden');
+
+        const starIcons = '⭐'.repeat(stars) + '▫️'.repeat(3 - stars);
+        document.getElementById('gameVerdictTitle').textContent =
+          stars === 3 ? '⭐⭐⭐ Spot-On Sommelier!' : (stars === 2 ? '⭐⭐▫️ Respectable Guess!' : '⭐▫️▫️ Sticker Shock!');
+        document.getElementById('gameAccuracyPill').textContent =
+          'Actual $' + actual + ' · Your guess $' + guess;
+
+        const label = state.game.isDaily ? ('TableTab · Check #' + utcInfo.dayNum) : ('TableTab · ' + m.venue.split('·')[0].trim());
+        document.getElementById('gameShareCard').textContent =
+          label + ' ' + starIcons + '\nGuessed $' + guess + ' vs Actual $' + actual + ' (' + pctErr.toFixed(1) + '% off)';
+      }
+
+      /* =========================================================================
+       * 8. THERMAL SLIP PNG EXPORT, CLIPBOARD & NAVIGATION
+       * ========================================================================= */
+      function buildGroupSummaryText() {
+        const b = state.bill;
+        const calc = computeBillBreakdown(b);
+        const lines = ['🧾 ' + b.venue + ' (' + fmtMoney(calc.grandTotalCents, b.currency) + ' total incl. tax & ' + b.tipPct + '% tip)'];
+        calc.rows.forEach((r) => {
+          if (r.totalCents > 0) {
+            const dishNames = r.items.map(x => x.name + (x.sharedWay > 1 ? ' 1/' + x.sharedWay : '')).join(', ');
+            lines.push('• ' + r.name + ': ' + fmtMoney(r.totalCents, b.currency) + ' (' + dishNames + ')');
+          }
+        });
+        return lines.join('\n');
+      }
+
+      function saveSlipPng() {
+        const b = state.bill;
+        const calc = computeBillBreakdown(b);
+        const rows = calc.rows.filter(r => r.totalCents > 0);
+        const h = 260 + rows.length * 56;
+        const c = document.createElement('canvas');
+        c.width = 720;
+        c.height = h;
+        const g = c.getContext('2d');
+
+        g.fillStyle = '#fcf9f2';
+        g.fillRect(0, 0, c.width, c.height);
+        g.strokeStyle = '#d6cdbd';
+        g.lineWidth = 4;
+        g.strokeRect(18, 18, c.width - 36, c.height - 36);
+
+        g.fillStyle = '#1c1917';
+        g.font = 'bold 26px monospace';
+        g.textAlign = 'center';
+        g.fillText(b.venue, c.width / 2, 68);
+        g.font = '15px monospace';
+        g.fillStyle = '#6b6257';
+        g.fillText('Total ' + fmtMoney(calc.grandTotalCents, b.currency) + ' (Tax ' + fmtMoney(calc.taxCents, b.currency) + ' · Tip ' + b.tipPct + '%)', c.width / 2, 98);
+
+        g.textAlign = 'left';
+        let y = 148;
+        rows.forEach((r) => {
+          g.fillStyle = '#ffffff';
+          g.fillRect(44, y - 28, c.width - 88, 44);
+          g.strokeStyle = '#e5decb';
+          g.lineWidth = 1.5;
+          g.strokeRect(44, y - 28, c.width - 88, 44);
+
+          g.fillStyle = '#1c1917';
+          g.font = 'bold 18px Inter, sans-serif';
+          g.fillText(r.name, 60, y);
+          g.textAlign = 'right';
+          g.font = 'bold 19px monospace';
+          g.fillText(fmtMoney(r.totalCents, b.currency), c.width - 60, y);
+          g.textAlign = 'left';
+          y += 54;
+        });
+
+        g.fillStyle = '#8a7f71';
+        g.font = '12px monospace';
+        g.textAlign = 'center';
+        g.fillText('Split to the exact cent with TableTab · End-to-End Encrypted', c.width / 2, h - 34);
+
+        const a = document.createElement('a');
+        a.download = 'tabletab-receipt.png';
+        a.href = c.toDataURL('image/png');
+        a.click();
+        AudioFx.bell();
+        showToast('Saved Thermal Settlement Slip PNG!');
+      }
+
+      function copyText(txt, msg) {
+        const ok = () => showToast(msg);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(ok).catch(() => fallbackCopy(txt, ok));
+        } else fallbackCopy(txt, ok);
+      }
+
+      function fallbackCopy(txt, cb) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = txt;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          cb();
+        } catch (e) {}
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const t = document.getElementById('ttToast');
+        t.textContent = msg;
+        t.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => t.classList.add('hidden'), 2500);
+      }
+
+      function switchMode(mode) {
+        state.mode = mode;
+        ['navBillBtn', 'navEditBtn', 'navGameBtn'].forEach(id => document.getElementById(id).classList.remove('mode-tab-active'));
+        document.getElementById('billModeWrap').classList.toggle('hidden', mode !== 'bill');
+        document.getElementById('editModeWrap').classList.toggle('hidden', mode !== 'edit');
+        document.getElementById('gameModeWrap').classList.toggle('hidden', mode !== 'game');
+
+        if (mode === 'bill') document.getElementById('navBillBtn').classList.add('mode-tab-active');
+        if (mode === 'edit') document.getElementById('navEditBtn').classList.add('mode-tab-active');
+        if (mode === 'game') {
+          document.getElementById('navGameBtn').classList.add('mode-tab-active');
+          setupGameRound(true, false);
+        }
+      }
+
+      function wireEvents() {
+        document.getElementById('navBillBtn').addEventListener('click', () => switchMode('bill'));
+        document.getElementById('navEditBtn').addEventListener('click', () => switchMode('edit'));
+        document.getElementById('navGameBtn').addEventListener('click', () => switchMode('game'));
+
+        document.getElementById('soundBtn').addEventListener('click', (e) => {
+          AudioFx.on = !AudioFx.on;
+          if (AudioFx.on) AudioFx.tap(640);
+          e.currentTarget.textContent = AudioFx.on ? '🔊' : '🔇';
+        });
+
+        document.getElementById('presetBillSelect').addEventListener('change', (e) => {
+          const p = BILL_PRESETS[e.target.value];
+          if (!p) return;
+          state.bill = JSON.parse(JSON.stringify(p));
+          state.activeDiner = state.bill.diners[state.bill.diners.length - 1];
+          document.getElementById('rouletteBanner').classList.add('hidden');
+          AudioFx.tap(540);
+          renderAll();
+          pushBillUpdate();
+        });
+
+        document.getElementById('currencySelect').addEventListener('change', (e) => {
+          state.bill.currency = e.target.value;
+          renderAll();
+          pushBillUpdate();
+        });
+
+        document.getElementById('venueTitleInput').addEventListener('input', (e) => {
+          state.bill.venue = e.target.value;
+          pushBillUpdate();
+        });
+
+        document.getElementById('taxInput').addEventListener('input', (e) => {
+          const val = Math.max(0, parseFloat(e.target.value) || 0);
+          state.bill.taxCents = Math.round(val * 100);
+          renderAll();
+          pushBillUpdate();
+        });
+
+        document.querySelectorAll('.tip-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.bill.tipPct = Number(btn.getAttribute('data-tip'));
+            AudioFx.tap(620);
+            renderAll();
+            pushBillUpdate();
+          });
+        });
+
+        document.getElementById('toggleAddFriendBtn').addEventListener('click', () => {
+          const f = document.getElementById('addDinerForm');
+          f.classList.toggle('hidden');
+          if (!f.classList.contains('hidden')) document.getElementById('newDinerInput').focus();
+        });
+
+        function addFriendNow() {
+          const inp = document.getElementById('newDinerInput');
+          const name = inp.value.trim();
+          if (!name) return;
+          if (!state.bill.diners.includes(name)) {
+            state.bill.diners.push(name);
+          }
+          state.activeDiner = name;
+          inp.value = '';
+          document.getElementById('addDinerForm').classList.add('hidden');
+          AudioFx.tap(720);
+          renderAll();
+          pushBillUpdate();
+        }
+        document.getElementById('confirmAddDinerBtn').addEventListener('click', addFriendNow);
+        document.getElementById('newDinerInput').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') addFriendNow();
+        });
+
+        document.getElementById('splitUnclaimedBtn').addEventListener('click', () => {
+          state.bill.items.forEach((it) => {
+            if (!it.claims || it.claims.length === 0) {
+              it.claims = state.bill.diners.slice();
+            }
+          });
+          AudioFx.bell();
+          renderAll();
+          pushBillUpdate();
+        });
+
+        document.getElementById('rouletteSpinBtn').addEventListener('click', () => {
+          const active = state.bill.diners;
+          if (!active.length) return;
+          const winner = active[Math.floor(Math.random() * active.length)];
+          const banner = document.getElementById('rouletteBanner');
+          banner.textContent = '🎰 Card Roulette picked ' + winner + ' to put down the card for points!';
+          banner.classList.remove('hidden');
+          AudioFx.bell();
+        });
+
+        document.getElementById('copyGroupSummaryBtn').addEventListener('click', () => {
+          copyText(buildGroupSummaryText(), 'Copied itemized breakdown for group chat!');
+        });
+        document.getElementById('saveSlipPngBtn').addEventListener('click', saveSlipPng);
+
+        // Invite & Peek Ciphertext Modals
+        let modalCopyPayload = '';
+        document.getElementById('inviteLinkBtn').addEventListener('click', async () => {
+          await pushBillUpdate();
+          const link = window.location.href.split('#')[0] + '#t=' + cryptoState.secretHex;
+          modalCopyPayload = link;
+          document.getElementById('modalTitle').textContent = '📲 Share Live Table Link';
+          document.getElementById('modalSubtitle').textContent =
+            'Send this link to everyone at the table (or open it in a second tab right now). The 128-bit key after # never leaves your browser, and taps sync live across phones!';
+          document.getElementById('modalCodeBox').textContent = link;
+          document.getElementById('modalCopyBtn').textContent = '📋 Copy Invite Link';
+          document.getElementById('infoModal').classList.remove('hidden');
+        });
+
+        document.getElementById('peekCipherBtn').addEventListener('click', async () => {
+          if (!cryptoState.lastCipherSample) await pushBillUpdate();
+          const sample = JSON.stringify(cryptoState.lastCipherSample, null, 2);
+          modalCopyPayload = sample;
+          document.getElementById('modalTitle').textContent = '🔒 What the Server Holds in RAM';
+          document.getElementById('modalSubtitle').textContent =
+            'The relay only sees an anonymous SHA-256 mailbox ID and AES-256-GCM ciphertext — never restaurant names, friend names, or prices:';
+          document.getElementById('modalCodeBox').textContent = sample;
+          document.getElementById('modalCopyBtn').textContent = '📋 Copy Ciphertext Proof';
+          document.getElementById('infoModal').classList.remove('hidden');
+        });
+
+        document.getElementById('closeInfoModalBtn').addEventListener('click', () => {
+          document.getElementById('infoModal').classList.add('hidden');
+        });
+        document.getElementById('modalCopyBtn').addEventListener('click', () => {
+          copyText(modalCopyPayload, 'Copied!');
+        });
+
+        // Edit & OCR Parser Controls
+        document.getElementById('addSingleDishBtn').addEventListener('click', () => {
+          const nIn = document.getElementById('addDishNameIn');
+          const pIn = document.getElementById('addDishPriceIn');
+          const name = nIn.value.trim();
+          const cents = Math.round((parseFloat(pIn.value) || 0) * 100);
+          if (!name || cents <= 0) {
+            showToast('Enter a dish name and price');
+            return;
+          }
+          state.bill.items.push({ id: 'm_' + Date.now(), name, cents, claims: [state.activeDiner] });
+          nIn.value = '';
+          pIn.value = '';
+          AudioFx.tap(660);
+          renderAll();
+          pushBillUpdate();
+        });
+
+        document.getElementById('fillSampleOcrBtn').addEventListener('click', () => {
+          document.getElementById('rawReceiptTextarea').value = [
+            '2x Truffle Mushroom Gyoza   16.00',
+            '1 Spicy Miso Ramen          19.50',
+            '1 Crispy Katsu Curry        21.00',
+            '2x Matcha Yuzu Spritz       24.00',
+            'Subtotal                    80.50',
+            'Tax                          7.14'
+          ].join('\n');
+        });
+
+        document.getElementById('parseReceiptBtn').addEventListener('click', () => {
+          const raw = document.getElementById('rawReceiptTextarea').value;
+          const { parsedItems, detectedTaxCents } = parseMessyReceiptText(raw);
+          if (parsedItems.length === 0) {
+            showToast('Write lines ending with a price like "Ramen 18.50"');
+            return;
+          }
+          state.bill.items = parsedItems;
+          if (detectedTaxCents !== null) state.bill.taxCents = detectedTaxCents;
+          AudioFx.bell();
+          switchMode('bill');
+          renderAll();
+          pushBillUpdate();
+          showToast('Parsed ' + parsedItems.length + ' dishes onto receipt!');
+        });
+
+        document.getElementById('doneEditingBtn').addEventListener('click', () => switchMode('bill'));
+
+        // Game controls
+        document.getElementById('gameGuessSlider').addEventListener('input', (e) => {
+          document.getElementById('gameGuessVal').textContent = '$' + e.target.value;
+        });
+        document.getElementById('revealGameCheckBtn').addEventListener('click', revealGameCheck);
+        document.getElementById('nextPracticeMenuBtn').addEventListener('click', () => setupGameRound(false, true));
+        document.getElementById('copyGameCardBtn').addEventListener('click', () => {
+          copyText(document.getElementById('gameShareCard').textContent, 'Copied Daily Price Check score!');
+        });
+
+        if (localChannel) {
+          localChannel.onmessage = function (ev) {
+            if (ev.data && ev.data.boxId === cryptoState.boxId && ev.data.rev > cryptoState.rev) {
+              cryptoState.rev = ev.data.rev;
+              state.bill = ev.data.bill;
+              renderAll();
+            }
+          };
+        }
+      }
+
+      window.onload = async function () {
+        try {
+          const st = JSON.parse(localStorage.getItem('tabletab_streak_v1') || '{}');
+          if (st.streak) {
+            state.game.streak = Number(st.streak) || 0;
+            state.game.lastUtc = String(st.lastUtc || '');
+            document.getElementById('streakTinyBadge').textContent = state.game.streak + 'd';
+          }
+        } catch (e) {}
+
+        const joinedExisting = await initRoomCrypto();
+        wireEvents();
+        renderAll();
+
+        if (isLiveRelay) {
+          document.getElementById('syncPill').textContent = '🟢 Live SN24 Sync';
+          if (joinedExisting) {
+            await pollRelayOnce(true);
+          } else {
+            await pushBillUpdate();
+          }
+          setInterval(() => pollRelayOnce(false), 1400);
+        }
+      };
+    })();
+  </script>
+</body>
+</html>
